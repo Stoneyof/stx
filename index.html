@@ -65,6 +65,7 @@ button:disabled{opacity:.6;cursor:wait}
     <input id="aemail" type="email" autocomplete="email">
     <label for="apass">Senha</label>
     <input id="apass" type="password" autocomplete="current-password">
+    <label class="check" style="margin-top:10px"><input type="checkbox" id="showpass"> <span>Mostrar senha</span></label>
     <p class="hint" id="passhint" hidden>Use pelo menos 8 caracteres.</p>
     <div class="row"><button id="asubmit" type="button">Entrar</button></div>
     <div class="row" style="margin-top:12px"><button class="link-btn" id="forgot" type="button">Esqueci minha senha</button></div>
@@ -138,10 +139,10 @@ import { getFirestore, doc, setDoc, getDoc, deleteDoc, runTransaction, collectio
 
 /* ===== COLE AQUI A CONFIGURAÇÃO DO SEU PROJETO FIREBASE ===== */
 const firebaseConfig = {
-  apiKey: "AIzaSyCzQq91JRxU6EF01_9Kcg4smhuLC0ABHag",
-  authDomain: "nota-secreta-5ee99.firebaseapp.com",
-  projectId: "nota-secreta-5ee99",
-  appId: "1:810719775196:web:25ca91c25c9867b890e719"
+  apiKey: "COLE_AQUI",
+  authDomain: "COLE_AQUI",
+  projectId: "COLE_AQUI",
+  appId: "COLE_AQUI"
 };
 /* ============================================================ */
 
@@ -195,6 +196,7 @@ function setMode(m){
 $('tabLogin').onclick = () => setMode('login');
 $('tabSignup').onclick = () => setMode('signup');
 setMode('login');
+$('showpass').onchange = () => { $('apass').type = $('showpass').checked ? 'text' : 'password'; };
 
 function authMsg(e){
   switch(e.code){
@@ -221,6 +223,7 @@ $('asubmit').onclick = async () => {
     if(mode === 'signup') await createUserWithEmailAndPassword(auth, email, pw);
     else await signInWithEmailAndPassword(auth, email, pw);
     $('apass').value = '';
+    $('showpass').checked = false; $('apass').type = 'password';
   }catch(e){ $('aerr').textContent = authMsg(e); }
   $('asubmit').disabled = false;
 };
