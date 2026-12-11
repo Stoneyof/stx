@@ -51,6 +51,7 @@ button:disabled{opacity:.6;cursor:wait}
 .who{display:flex;align-items:center;gap:10px;min-width:0}
 .pic{max-width:100%;border-radius:10px;margin-top:12px;display:block}
 input[type=file]{width:100%;font:inherit;color:var(--muted)}
+.person{display:flex;align-items:center;gap:10px;min-width:0}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -85,6 +86,8 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
   <div class="card" id="prof" hidden style="margin-bottom:24px">
     <label for="pname">Nome de exibição</label>
     <input id="pname" type="text" maxlength="40" autocomplete="off">
+    <p class="hint">Seu ID para amigos: <strong id="pcode"></strong> <button class="link-btn" id="pcopy" type="button">copiar</button></p>
+    <label class="check"><input type="checkbox" id="pdisc"> <span>Aparecer na busca por nome</span></label>
     <label for="pfile">Foto de perfil</label>
     <input id="pfile" type="file" accept="image/*">
     <div class="row"><button id="psave" type="button">Salvar perfil</button><button class="ghost" id="prem" type="button">Remover foto</button><button class="ghost" id="preset" type="button">Trocar senha por e-mail</button></div>
@@ -118,6 +121,9 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
       <option value="604800000">7 dias</option>
       <option value="0">Nunca</option>
     </select>
+    <label for="to">Enviar para um amigo</label>
+    <select id="to"><option value="">Só gerar o link</option></select>
+    <p class="hint">Sem senha da nota, a chave de leitura fica guardada no banco de dados para o seu amigo abrir, e quem administra o banco consegue ler a nota. Para sigilo total, use a senha da nota e combine por outro meio.</p>
     <label class="check"><input type="checkbox" id="burn" checked> <span>Apagar a nota depois da primeira leitura</span></label>
     <div class="row"><button id="make" type="button">Criar link</button></div>
     <div class="err" id="cerr" role="alert"></div>
@@ -130,7 +136,21 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
       <button id="copy" type="button">Copiar link</button>
       <button class="danger" id="cancelNow" type="button">Cancelar esta nota</button>
     </div>
-    <p class="hint">Mande o link por SMS. A nota também aparece no seu histórico abaixo.</p>
+    <div class="okmsg" id="sentmsg" role="status"></div>
+    <p class="hint">Você também pode mandar o link por SMS. A nota aparece no seu histórico abaixo.</p>
+  </div>
+
+  <h2>Notas recebidas</h2>
+  <div class="card" id="inbox"></div>
+
+  <h2>Amigos</h2>
+  <div class="card">
+    <label for="q">Buscar pessoas por nome ou ID</label>
+    <input id="q" type="text" autocomplete="off" placeholder="Nome ou ID de 8 caracteres">
+    <div class="row"><button id="qgo" type="button">Buscar</button></div>
+    <div class="err" id="qerr" role="alert"></div>
+    <div id="qres"></div>
+    <div id="friends"></div>
   </div>
 
   <h2>Seu histórico</h2>
@@ -160,14 +180,14 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, setDoc, getDoc, deleteDoc, runTransaction, collection, query, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, setDoc, getDoc, deleteDoc, runTransaction, collection, query, orderBy, limit, getDocs, where, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* ===== COLE AQUI A CONFIGURAÇÃO DO SEU PROJETO FIREBASE ===== */
 const firebaseConfig = {
-  apiKey: "AIzaSyCzQq91JRxU6EF01_9Kcg4smhuLC0ABHag",
-  authDomain: "nota-secreta-5ee99.firebaseapp.com",
-  projectId: "nota-secreta-5ee99",
-  appId: "1:810719775196:web:25ca91c25c9867b890e719"
+  apiKey: "COLE_AQUI",
+  authDomain: "COLE_AQUI",
+  projectId: "COLE_AQUI",
+  appId: "COLE_AQUI"
 };
 /* ============================================================ */
 
@@ -197,7 +217,7 @@ function route(){
   $('auth').hidden = !!nh || !!user;
   $('app').hidden = !!nh || !user;
   $('askpass').hidden = !(nh && nh[1] === 'p');
-  if(!nh && user) renderHist();
+  if(!nh && user){ renderHist(); renderInbox(); }
 }
 if(configured){
   onAuthStateChanged(auth, u => { user = u; if(u) loadProfile(); route(); });
@@ -347,6 +367,12 @@ $('make').onclick = async () => {
     await setDoc(doc(db,'users',user.uid,'history',id), { t: Date.now(), exp, burn, label: $('label').value.trim() });
     const link = base() + '#' + id + '.' + (pass ? 'p' : rawKey);
     saveLink(id, link);
+    $('sentmsg').textContent = '';
+    const to = $('to').value;
+    if(to){
+      try{ await setDoc(doc(db,'users',to,'inbox',id), {from: user.uid, nid: id, k: pass ? 'p' : rawKey, t: Date.now()}); const fp = await getProfile(to); $('sentmsg').textContent = 'Nota enviada para ' + (fp.name || 'seu amigo') + '.'; }
+      catch(e){ $('sentmsg').textContent = 'A nota foi criada, mas não foi possível entregar ao seu amigo. Mande o link por SMS.'; }
+    }
     lastId = id;
     $('out').textContent = link;
     $('result').hidden = false;
@@ -410,13 +436,31 @@ function paintAvatar(){
   $('who').textContent = prof.name || (user ? user.email : '');
 }
 async function loadProfile(){
-  prof = {name:'', photo:''};
-  try{ const s = await getDoc(doc(db,'users',user.uid,'profile','main')); if(s.exists()) prof = Object.assign(prof, s.data()); }catch(e){}
-  $('pname').value = prof.name || ''; paintAvatar();
+  prof = {name:'', photo:'', code:'', discoverable:false};
+  try{
+    const s = await getDoc(doc(db,'profiles',user.uid));
+    if(s.exists()) prof = Object.assign(prof, s.data());
+    else {
+      for(let i = 0; i < 6 && !prof.code; i++){
+        const c = Array.from(crypto.getRandomValues(new Uint8Array(8)), n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
+        try{ await setDoc(doc(db,'ids',c), {uid: user.uid}); prof.code = c; }catch(e){}
+      }
+      if(prof.code) await setDoc(doc(db,'profiles',user.uid), {name:'', nameLower:'', photo:'', code: prof.code, discoverable:false});
+    }
+  }catch(e){}
+  $('pname').value = prof.name || ''; $('pdisc').checked = !!prof.discoverable; $('pcode').textContent = prof.code || '—';
+  paintAvatar(); renderFriends();
 }
 async function putProfile(next){
   $('perr').textContent = ''; $('pok').textContent = '';
-  try{ await setDoc(doc(db,'users',user.uid,'profile','main'), next); prof = next; pendingPhoto = null; $('pfile').value = ''; paintAvatar(); $('pok').textContent = 'Perfil salvo.'; }
+  try{
+    next.code = prof.code; next.nameLower = next.name.toLowerCase();
+    if(next.discoverable && !next.name){ $('perr').textContent = 'Para aparecer na busca, defina um nome de exibição.'; return; }
+    await setDoc(doc(db,'profiles',user.uid), next);
+    if(next.discoverable) await setDoc(doc(db,'directory',user.uid), {name: next.name, nameLower: next.nameLower, photo: next.photo, code: next.code});
+    else await deleteDoc(doc(db,'directory',user.uid));
+    prof = next; delete pcache[user.uid]; pendingPhoto = null; $('pfile').value = ''; paintAvatar(); $('pok').textContent = 'Perfil salvo.';
+  }
   catch(e){ $('perr').textContent = 'Não foi possível salvar o perfil.'; }
 }
 $('profBtn').onclick = () => { $('prof').hidden = !$('prof').hidden; };
@@ -426,8 +470,8 @@ $('pfile').onchange = async () => {
   try{ pendingPhoto = await squarePhoto(f); }
   catch(e){ $('perr').textContent = 'Não foi possível usar essa imagem. Use JPG ou PNG.'; $('pfile').value = ''; }
 };
-$('psave').onclick = () => putProfile({name: $('pname').value.trim(), photo: pendingPhoto || prof.photo || ''});
-$('prem').onclick = () => putProfile({name: $('pname').value.trim(), photo: ''});
+$('psave').onclick = () => putProfile({name: $('pname').value.trim(), photo: pendingPhoto || prof.photo || '', discoverable: $('pdisc').checked});
+$('prem').onclick = () => putProfile({name: $('pname').value.trim(), photo: '', discoverable: $('pdisc').checked});
 $('preset').onclick = async () => {
   $('perr').textContent = ''; $('pok').textContent = '';
   try{ await sendPasswordResetEmail(auth, user.email); $('pok').textContent = 'Enviamos um link para ' + user.email + '. Olhe também o spam.'; }
@@ -444,7 +488,9 @@ $('delacc').onclick = async () => {
   try{
     const hs = await getDocs(collection(db,'users',uid,'history'));
     for(const d of hs.docs){ try{ await deleteDoc(doc(db,'notes',d.id)); }catch(e){} await deleteDoc(d.ref); }
-    try{ await deleteDoc(doc(db,'users',uid,'profile','main')); }catch(e){}
+    try{ await deleteDoc(doc(db,'directory',uid)); await deleteDoc(doc(db,'profiles',uid)); if(prof.code) await deleteDoc(doc(db,'ids',prof.code)); }catch(e){}
+    try{ const fs = await getDocs(query(collection(db,'friendships'), where('members','array-contains',uid))); for(const f of fs.docs) await deleteDoc(f.ref); }catch(e){}
+    try{ const ib = await getDocs(collection(db,'users',uid,'inbox')); for(const d of ib.docs) await deleteDoc(d.ref); }catch(e){}
     await deleteUser(u);
     try{ localStorage.removeItem('links:' + uid); }catch(e){}
     $('delpass').value = ''; $('delconf').value = ''; $('prof').hidden = true;
@@ -452,6 +498,108 @@ $('delacc').onclick = async () => {
   }catch(e){ $('derr').textContent = 'Não foi possível concluir a exclusão. Tente de novo.'; }
   $('delacc').disabled = false;
 };
+
+/* ---------- amigos, busca e caixa de entrada ---------- */
+const pcache = {};
+async function getProfile(uid){
+  if(!pcache[uid]){ try{ const s = await getDoc(doc(db,'profiles',uid)); pcache[uid] = s.exists() ? s.data() : {}; }catch(e){ pcache[uid] = {}; } }
+  return pcache[uid];
+}
+function personEl(p, sub){
+  const d = document.createElement('div'); d.className = 'person';
+  const a = document.createElement('div'); a.className = 'avatar';
+  if(p.photo){ const i = document.createElement('img'); i.src = p.photo; i.alt = ''; a.append(i); }
+  else a.textContent = ((p.name || p.code || '?')[0]).toUpperCase();
+  const t = document.createElement('div');
+  const n = document.createElement('div'); n.className = 'when'; n.textContent = p.name || 'Sem nome';
+  const st = document.createElement('div'); st.className = 'status'; st.textContent = sub || ('ID ' + (p.code || ''));
+  t.append(n, st); d.append(a, t); return d;
+}
+function btn(text, cls, fn){
+  const b = document.createElement('button'); b.type = 'button'; b.className = cls || ''; b.textContent = text;
+  b.onclick = async () => { b.disabled = true; try{ await fn(b); }catch(e){ b.textContent = 'Erro'; } };
+  return b;
+}
+async function sendRequest(other){
+  const ref = doc(db,'friendships',[user.uid, other].sort().join('_'));
+  const ex = await getDoc(ref);
+  if(ex.exists()){ const d = ex.data(); if(d.status === 'pending' && d.to === user.uid) await updateDoc(ref, {status:'accepted'}); }
+  else await setDoc(ref, {members: [user.uid, other].sort(), from: user.uid, to: other, status: 'pending'});
+  renderFriends();
+}
+async function renderFriends(){
+  let fs;
+  try{ fs = await getDocs(query(collection(db,'friendships'), where('members','array-contains',user.uid), limit(100))); }
+  catch(e){ $('friends').textContent = 'Não foi possível carregar seus amigos.'; return; }
+  const rows = [];
+  for(const d of fs.docs){ const f = d.data(), other = f.members.find(m => m !== user.uid); rows.push({ref: d.ref, f, other, p: await getProfile(other)}); }
+  const sel = $('to'), cur = sel.value; sel.length = 1;
+  rows.filter(r => r.f.status === 'accepted').forEach(r => sel.add(new Option(r.p.name || ('ID ' + r.p.code), r.other)));
+  sel.value = cur;
+  const frag = document.createDocumentFragment();
+  const groups = [
+    ['Pedidos recebidos', r => r.f.status === 'pending' && r.f.to === user.uid, r => [btn('Aceitar', '', async () => { await updateDoc(r.ref, {status:'accepted'}); renderFriends(); }), btn('Recusar', 'ghost', async () => { await deleteDoc(r.ref); renderFriends(); })]],
+    ['Pedidos enviados', r => r.f.status === 'pending' && r.f.from === user.uid, r => [btn('Cancelar pedido', 'ghost', async () => { await deleteDoc(r.ref); renderFriends(); })]],
+    ['Seus amigos', r => r.f.status === 'accepted', r => [btn('Remover amigo', 'danger', async () => { await deleteDoc(r.ref); renderFriends(); })]]
+  ];
+  for(const [title, test, actions] of groups){
+    const list = rows.filter(test); if(!list.length) continue;
+    const h = document.createElement('h2'); h.textContent = title; frag.append(h);
+    for(const r of list){
+      const it = document.createElement('div'); it.className = 'item';
+      const row = document.createElement('div'); row.className = 'row'; row.append(...actions(r));
+      it.append(personEl(r.p), row); frag.append(it);
+    }
+  }
+  if(!rows.length){ const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Você ainda não tem amigos. Busque alguém pelo nome ou ID.'; frag.append(p); }
+  $('friends').replaceChildren(frag);
+}
+$('qgo').onclick = async () => {
+  $('qerr').textContent = ''; $('qres').textContent = '';
+  const q = $('q').value.trim(); if(!q) return;
+  let found = [];
+  try{
+    if(/^[A-Za-z0-9]{8}$/.test(q)){
+      const s = await getDoc(doc(db,'ids',q.toUpperCase()));
+      if(s.exists()) found.push({uid: s.data().uid, p: await getProfile(s.data().uid)});
+    }
+    if(!found.length){
+      const lo = q.toLowerCase();
+      const r = await getDocs(query(collection(db,'directory'), where('nameLower','>=',lo), where('nameLower','<=',lo + '\uf8ff'), limit(10)));
+      r.forEach(d => found.push({uid: d.id, p: d.data()}));
+    }
+  }catch(e){ $('qerr').textContent = 'Não foi possível buscar agora.'; return; }
+  found = found.filter(x => x.uid !== user.uid);
+  if(!found.length){ $('qerr').textContent = 'Ninguém encontrado. Pelo nome só aparece quem ativou "Aparecer na busca". Pelo ID dá para achar qualquer pessoa.'; return; }
+  for(const x of found){
+    const it = document.createElement('div'); it.className = 'item';
+    const row = document.createElement('div'); row.className = 'row';
+    row.append(btn('Adicionar', '', async b => { await sendRequest(x.uid); b.textContent = 'Pedido enviado'; }));
+    it.append(personEl(x.p), row); $('qres').append(it);
+  }
+};
+async function renderInbox(){
+  let ds;
+  try{ ds = await getDocs(query(collection(db,'users',user.uid,'inbox'), orderBy('t','desc'), limit(30))); }
+  catch(e){ $('inbox').textContent = 'Não foi possível carregar.'; return; }
+  const frag = document.createDocumentFragment();
+  if(ds.empty){ const p = document.createElement('p'); p.className = 'hint'; p.style.margin = '0'; p.textContent = 'Nenhuma nota recebida.'; frag.append(p); }
+  for(const d of ds.docs){
+    const n = d.data(), p = await getProfile(n.from);
+    const it = document.createElement('div'); it.className = 'item';
+    const st = document.createElement('div'); st.className = 'status'; st.textContent = 'Verificando...';
+    const row = document.createElement('div'); row.className = 'row';
+    const open = btn('Abrir nota', '', async () => { location.hash = '#' + n.nid + '.' + n.k; });
+    row.append(open, btn('Remover', 'ghost', async () => { await deleteDoc(d.ref); renderInbox(); }));
+    it.append(personEl(p, 'Enviada em ' + new Date(n.t).toLocaleString('pt-BR')), st, row); frag.append(it);
+    noteStatus(n.nid).then(r => {
+      if(r === 'on'){ st.textContent = 'Ainda não foi lida'; st.className = 'status on'; }
+      else { st.textContent = r === 'gone' ? 'Já foi lida ou cancelada' : 'Expirada'; open.hidden = true; }
+    });
+  }
+  $('inbox').replaceChildren(frag);
+}
+$('pcopy').onclick = async () => { try{ await navigator.clipboard.writeText(prof.code || ''); $('pcopy').textContent = 'copiado'; }catch(e){} };
 
 /* ---------- ler nota (não precisa de login) ---------- */
 $('open').onclick = async () => {
