@@ -46,6 +46,11 @@ button:disabled{opacity:.6;cursor:wait}
 .top span{word-break:break-all}
 .tabs{display:flex;gap:8px;margin-bottom:16px}
 .tabs button{flex:1}
+.avatar{width:40px;height:40px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700;overflow:hidden;flex:none}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.who{display:flex;align-items:center;gap:10px;min-width:0}
+.pic{max-width:100%;border-radius:10px;margin-top:12px;display:block}
+input[type=file]{width:100%;font:inherit;color:var(--muted)}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -76,12 +81,31 @@ button:disabled{opacity:.6;cursor:wait}
 
 <!-- APP (logado) -->
 <section id="app" hidden>
-  <div class="top"><span id="who"></span><button class="ghost" id="logout" type="button">Sair</button></div>
+  <div class="top"><div class="who"><div class="avatar" id="av"></div><span id="who"></span></div><div class="row" style="margin:0"><button class="ghost" id="profBtn" type="button">Perfil</button><button class="ghost" id="logout" type="button">Sair</button></div></div>
+  <div class="card" id="prof" hidden style="margin-bottom:24px">
+    <label for="pname">Nome de exibição</label>
+    <input id="pname" type="text" maxlength="40" autocomplete="off">
+    <label for="pfile">Foto de perfil</label>
+    <input id="pfile" type="file" accept="image/*">
+    <div class="row"><button id="psave" type="button">Salvar perfil</button><button class="ghost" id="prem" type="button">Remover foto</button><button class="ghost" id="preset" type="button">Trocar senha por e-mail</button></div>
+    <div class="err" id="perr" role="alert"></div><div class="okmsg" id="pok" role="status"></div>
+    <h2>Excluir conta</h2>
+    <p class="hint">Apaga sua conta, seu histórico e suas notas. Não dá para desfazer.</p>
+    <label for="delpass">Sua senha</label>
+    <input id="delpass" type="password" autocomplete="current-password">
+    <label for="delconf">Digite EXCLUIR para confirmar</label>
+    <input id="delconf" type="text" autocomplete="off">
+    <div class="row"><button class="danger" id="delacc" type="button">Excluir minha conta</button></div>
+    <div class="err" id="derr" role="alert"></div>
+  </div>
   <h1>Escreva uma nota secreta</h1>
   <p class="lead">A mensagem é criptografada no seu navegador antes de ser guardada. Nem o site nem o banco de dados conseguem lê-la.</p>
   <div class="card">
     <label for="text">Mensagem</label>
     <textarea id="text" maxlength="3000" placeholder="Escreva aqui"></textarea>
+    <label for="img">Foto na nota (opcional)</label>
+    <input id="img" type="file" accept="image/*">
+    <img id="prev" class="pic" alt="Prévia da foto" hidden>
     <label for="label">Nome para o seu histórico (opcional)</label>
     <input id="label" type="text" maxlength="60" autocomplete="off" placeholder="Ex: Aviso para a Maria">
     <p class="hint">Esse nome fica salvo sem criptografia na sua conta. Não escreva nada secreto nele.</p>
@@ -123,6 +147,7 @@ button:disabled{opacity:.6;cursor:wait}
       <input id="rpass" type="text" autocomplete="off">
     </div>
     <div class="msg" id="msg" hidden></div>
+    <img id="rimg" class="pic" alt="Foto da nota" hidden>
     <p class="hint" id="burnnote" hidden>Esta nota foi apagada. Não será possível abri-la de novo, então copie o que precisar agora.</p>
     <div class="row"><button id="open" type="button">Abrir nota</button></div>
     <div class="err" id="rerr" role="alert"></div>
@@ -134,15 +159,15 @@ button:disabled{opacity:.6;cursor:wait}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, setDoc, getDoc, deleteDoc, runTransaction, collection, query, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 /* ===== COLE AQUI A CONFIGURAÇÃO DO SEU PROJETO FIREBASE ===== */
 const firebaseConfig = {
-  apiKey: "AIzaSyCzQq91JRxU6EF01_9Kcg4smhuLC0ABHag",
-  authDomain: "nota-secreta-5ee99.firebaseapp.com",
-  projectId: "nota-secreta-5ee99",
-  appId: "1:810719775196:web:25ca91c25c9867b890e719"
+  apiKey: "COLE_AQUI",
+  authDomain: "COLE_AQUI",
+  projectId: "COLE_AQUI",
+  appId: "COLE_AQUI"
 };
 /* ============================================================ */
 
@@ -153,7 +178,7 @@ const db = configured ? getFirestore(app) : null;
 
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
-const b64 = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64 = u8 => { let s = ''; for(let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
 const unb64 = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
 const base = () => location.href.split('#')[0];
 
@@ -175,7 +200,7 @@ function route(){
   if(!nh && user) renderHist();
 }
 if(configured){
-  onAuthStateChanged(auth, u => { user = u; if(u) $('who').textContent = u.email; route(); });
+  onAuthStateChanged(auth, u => { user = u; if(u) loadProfile(); route(); });
 } else {
   route();
   $('aerr').textContent = 'Falta colar a configuração do Firebase no index.html.';
@@ -278,7 +303,7 @@ async function renderHist(){
     const cancel = document.createElement('button'); cancel.className = 'danger'; cancel.textContent = 'Cancelar nota'; cancel.type = 'button';
     cancel.onclick = async () => { cancel.disabled = true; try{ await deleteDoc(doc(db,'notes',id)); }catch(e){} renderHist(); };
     const remove = document.createElement('button'); remove.className = 'ghost'; remove.textContent = 'Remover do histórico'; remove.type = 'button';
-    remove.onclick = async () => { remove.disabled = true; try{ await deleteDoc(doc(db,'users',me,'history',id)); }catch(e){} renderHist(); };
+    remove.onclick = async () => { remove.disabled = true; try{ await deleteDoc(doc(db,'notes',id)); }catch(e){} try{ await deleteDoc(doc(db,'users',me,'history',id)); }catch(e){} renderHist(); };
     row.append(cancel, remove);
     item.append(when, meta, st, row);
     box.append(item);
@@ -295,12 +320,14 @@ $('make').onclick = async () => {
   $('cerr').textContent = '';
   if(!user) return;
   const text = $('text').value.trim();
-  if(!text){ $('cerr').textContent = 'Escreva uma mensagem antes de criar o link.'; return; }
+  const f = $('img').files[0];
+  if(!text && !f){ $('cerr').textContent = 'Escreva uma mensagem ou escolha uma foto.'; return; }
   $('make').disabled = true;
   try{
     const pass = $('pass').value;
     const ttl = Number($('exp').value);
     const burn = $('burn').checked;
+    let imgData = ''; if(f) imgData = await fileToJpegDataUrl(f);
     const id = b64(crypto.getRandomValues(new Uint8Array(24)));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     let key, salt = '', rawKey = '';
@@ -312,9 +339,11 @@ $('make').onclick = async () => {
       key = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, true, ['encrypt']);
       rawKey = b64(new Uint8Array(await crypto.subtle.exportKey('raw', key)));
     }
-    const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, enc.encode(text)));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, enc.encode(JSON.stringify({t: text, i: imgData}))));
     const exp = ttl ? Date.now() + ttl : 0;
-    await setDoc(doc(db,'notes',id), { ct: b64(new Uint8Array([...iv, ...ct])), salt, exp, burn, owner: user.uid });
+    const ctB64 = b64(new Uint8Array([...iv, ...ct]));
+    if(ctB64.length > 880000) throw new Error('toobig');
+    await setDoc(doc(db,'notes',id), { ct: ctB64, salt, exp, burn, owner: user.uid });
     await setDoc(doc(db,'users',user.uid,'history',id), { t: Date.now(), exp, burn, label: $('label').value.trim() });
     const link = base() + '#' + id + '.' + (pass ? 'p' : rawKey);
     saveLink(id, link);
@@ -323,10 +352,10 @@ $('make').onclick = async () => {
     $('result').hidden = false;
     $('copy').textContent = 'Copiar link';
     $('cancelNow').disabled = false; $('cancelNow').textContent = 'Cancelar esta nota';
-    $('label').value = '';
+    $('label').value = ''; $('img').value = ''; $('prev').hidden = true;
     renderHist();
   }catch(e){
-    $('cerr').textContent = 'Não foi possível salvar a nota. Confira a configuração do Firebase e as regras do banco.';
+    $('cerr').textContent = e.message === 'toobig' ? 'A foto ficou grande demais mesmo comprimida. Use outra imagem.' : e.message === 'badimg' ? 'Não foi possível usar essa imagem. Use uma foto JPG ou PNG.' : 'Não foi possível salvar a nota. Confira a configuração do Firebase e as regras do banco.';
   }
   $('make').disabled = false;
 };
@@ -339,6 +368,89 @@ $('cancelNow').onclick = async () => {
   try{ await deleteDoc(doc(db,'notes',lastId)); $('cancelNow').textContent = 'Nota cancelada'; $('cancelNow').disabled = true; }
   catch(e){ $('cancelNow').textContent = 'Erro ao cancelar'; }
   renderHist();
+};
+
+/* ---------- imagens ---------- */
+const toDataUrl = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+async function bitmapOf(file){ try{ return await createImageBitmap(file); }catch(e){ throw new Error('badimg'); } }
+async function fileToJpegDataUrl(file){
+  const bmp = await bitmapOf(file);
+  let scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  for(let n = 0; n < 8; n++){
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+    for(let q = 0.8; q >= 0.4; q -= 0.1){
+      const b = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+      if(b && b.size <= 380000) return toDataUrl(b);
+    }
+    scale *= 0.8;
+  }
+  throw new Error('toobig');
+}
+async function squarePhoto(file){
+  const bmp = await bitmapOf(file), s = Math.min(bmp.width, bmp.height);
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 160, 160);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+$('img').onchange = async () => {
+  $('prev').hidden = true; $('cerr').textContent = '';
+  const f = $('img').files[0]; if(!f) return;
+  try{ $('prev').src = await fileToJpegDataUrl(f); $('prev').hidden = false; }
+  catch(e){ $('cerr').textContent = 'Não foi possível usar essa imagem. Use uma foto JPG ou PNG.'; $('img').value = ''; }
+};
+
+/* ---------- perfil e conta ---------- */
+let prof = {name:'', photo:''}, pendingPhoto = null;
+function paintAvatar(){
+  const av = $('av'); av.textContent = '';
+  if(prof.photo){ const i = document.createElement('img'); i.src = prof.photo; i.alt = ''; av.append(i); }
+  else av.textContent = ((prof.name || (user && user.email) || '?')[0] || '?').toUpperCase();
+  $('who').textContent = prof.name || (user ? user.email : '');
+}
+async function loadProfile(){
+  prof = {name:'', photo:''};
+  try{ const s = await getDoc(doc(db,'users',user.uid,'profile','main')); if(s.exists()) prof = Object.assign(prof, s.data()); }catch(e){}
+  $('pname').value = prof.name || ''; paintAvatar();
+}
+async function putProfile(next){
+  $('perr').textContent = ''; $('pok').textContent = '';
+  try{ await setDoc(doc(db,'users',user.uid,'profile','main'), next); prof = next; pendingPhoto = null; $('pfile').value = ''; paintAvatar(); $('pok').textContent = 'Perfil salvo.'; }
+  catch(e){ $('perr').textContent = 'Não foi possível salvar o perfil.'; }
+}
+$('profBtn').onclick = () => { $('prof').hidden = !$('prof').hidden; };
+$('pfile').onchange = async () => {
+  $('perr').textContent = ''; pendingPhoto = null;
+  const f = $('pfile').files[0]; if(!f) return;
+  try{ pendingPhoto = await squarePhoto(f); }
+  catch(e){ $('perr').textContent = 'Não foi possível usar essa imagem. Use JPG ou PNG.'; $('pfile').value = ''; }
+};
+$('psave').onclick = () => putProfile({name: $('pname').value.trim(), photo: pendingPhoto || prof.photo || ''});
+$('prem').onclick = () => putProfile({name: $('pname').value.trim(), photo: ''});
+$('preset').onclick = async () => {
+  $('perr').textContent = ''; $('pok').textContent = '';
+  try{ await sendPasswordResetEmail(auth, user.email); $('pok').textContent = 'Enviamos um link para ' + user.email + '. Olhe também o spam.'; }
+  catch(e){ $('perr').textContent = authMsg(e); }
+};
+$('delacc').onclick = async () => {
+  $('derr').textContent = '';
+  if($('delconf').value.trim() !== 'EXCLUIR'){ $('derr').textContent = 'Digite EXCLUIR para confirmar.'; return; }
+  if(!$('delpass').value){ $('derr').textContent = 'Digite sua senha.'; return; }
+  $('delacc').disabled = true;
+  const u = user, uid = u.uid;
+  try{ await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, $('delpass').value)); }
+  catch(e){ $('derr').textContent = 'Senha incorreta.'; $('delacc').disabled = false; return; }
+  try{
+    const hs = await getDocs(collection(db,'users',uid,'history'));
+    for(const d of hs.docs){ try{ await deleteDoc(doc(db,'notes',d.id)); }catch(e){} await deleteDoc(d.ref); }
+    try{ await deleteDoc(doc(db,'users',uid,'profile','main')); }catch(e){}
+    await deleteUser(u);
+    try{ localStorage.removeItem('links:' + uid); }catch(e){}
+    $('delpass').value = ''; $('delconf').value = ''; $('prof').hidden = true;
+    $('aok').textContent = 'Sua conta foi excluída.';
+  }catch(e){ $('derr').textContent = 'Não foi possível concluir a exclusão. Tente de novo.'; }
+  $('delacc').disabled = false;
 };
 
 /* ---------- ler nota (não precisa de login) ---------- */
@@ -372,8 +484,10 @@ $('open').onclick = async () => {
       });
       if(!won){ $('rerr').textContent = 'Esta nota já foi lida por outra pessoa.'; $('open').disabled = false; return; }
     }
-    $('msg').textContent = text;
-    $('msg').hidden = false;
+    let t = text, im = '';
+    try{ const o = JSON.parse(text); if(o && typeof o === 'object'){ t = o.t || ''; im = o.i || ''; } }catch(e){}
+    $('msg').textContent = t; $('msg').hidden = !t;
+    if(im.startsWith('data:image/jpeg;base64,')){ $('rimg').src = im; $('rimg').hidden = false; }
     $('burnnote').hidden = !d.burn;
     $('askpass').hidden = true;
     $('open').hidden = true;
