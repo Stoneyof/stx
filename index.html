@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nota secreta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#120c1f;--panel:#1c1330;--line:#3a2a5e;--text:#efe9fb;--muted:#a898c9;--accent:#a06bff;--accent-ink:#12081f;--err:#ff8aa0}
+@media (prefers-color-scheme: light){:root{--bg:#f6f2fd;--panel:#fff;--line:#d9cdf2;--text:#20123a;--muted:#6a5a8c;--accent:#6c2bd9;--accent-ink:#fff;--err:#c0213f}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.55 Sora,system-ui,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:32px 16px}
+main{width:100%;max-width:560px}
+h1{font-size:28px;line-height:1.15;margin:0 0 8px;letter-spacing:-.02em}
+p.lead{color:var(--muted);margin:0 0 24px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}
+label:first-child{margin-top:0}
+textarea,input,select{width:100%;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit}
+textarea{min-height:150px;resize:vertical}
+textarea:focus,input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select option{color:#000}
+button{cursor:pointer;border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;background:var(--accent);color:var(--accent-ink)}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.row{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+.err{color:var(--err);font-size:14px;margin-top:12px;min-height:1em}
+.msg{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:16px}
+.link{word-break:break-all;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+
+<section id="create">
+  <h1>Escreva uma nota secreta</h1>
+  <p class="lead">A mensagem é criptografada no seu navegador. Ninguém além de quem tem o link consegue ler.</p>
+  <div class="card">
+    <label for="text">Mensagem</label>
+    <textarea id="text" maxlength="3000" placeholder="Escreva aqui"></textarea>
+    <label for="pass">Senha (opcional)</label>
+    <input id="pass" type="text" autocomplete="off" placeholder="Combine com a pessoa por outro meio">
+    <label for="exp">A nota expira em</label>
+    <select id="exp">
+      <option value="3600000">1 hora</option>
+      <option value="86400000" selected>1 dia</option>
+      <option value="604800000">7 dias</option>
+      <option value="0">Nunca</option>
+    </select>
+    <div class="row"><button id="make">Criar link</button></div>
+    <div class="err" id="cerr" role="alert"></div>
+  </div>
+  <div class="card" id="result" hidden style="margin-top:16px">
+    <label for="out">Seu link</label>
+    <div class="link" id="out"></div>
+    <div class="row">
+      <button id="copy">Copiar link</button>
+      <button class="ghost" id="again">Nova nota</button>
+    </div>
+    <p class="hint">Mande esse link por SMS. Quem abrir o link lê a nota.</p>
+  </div>
+</section>
+
+<section id="read" hidden>
+  <h1>Você recebeu uma nota</h1>
+  <p class="lead" id="rlead">Toque em abrir para ler a mensagem.</p>
+  <div class="card">
+    <div id="askpass" hidden>
+      <label for="rpass">Senha</label>
+      <input id="rpass" type="text" autocomplete="off">
+    </div>
+    <div class="msg" id="msg" hidden></div>
+    <div class="row"><button id="open">Abrir nota</button></div>
+    <div class="err" id="rerr" role="alert"></div>
+  </div>
+  <div class="row"><button class="ghost" id="new">Escrever minha própria nota</button></div>
+</section>
+
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+const b64 = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
+
+async function passKey(pass, salt, usage){
+  const base = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:200000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, usage);
+}
+
+async function createLink(text, pass, ttl){
+  const payload = enc.encode(JSON.stringify({m:text, e: ttl ? Date.now()+ttl : 0}));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  let key, salt, rawKey;
+  if(pass){
+    salt = crypto.getRandomValues(new Uint8Array(16));
+    key = await passKey(pass, salt, ['encrypt']);
+  } else {
+    key = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, true, ['encrypt']);
+    rawKey = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+  }
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, payload));
+  const base = location.href.split('#')[0];
+  if(pass){
+    const body = new Uint8Array([...salt, ...iv, ...ct]);
+    return base + '#p.' + b64(body);
+  }
+  return base + '#k.' + b64(new Uint8Array([...iv, ...ct])) + '.' + b64(rawKey);
+}
+
+async function readNote(hash, pass){
+  const parts = hash.slice(1).split('.');
+  let key, iv, ct;
+  if(parts[0] === 'k'){
+    const body = unb64(parts[1]);
+    iv = body.slice(0,12); ct = body.slice(12);
+    key = await crypto.subtle.importKey('raw', unb64(parts[2]), 'AES-GCM', false, ['decrypt']);
+  } else {
+    const body = unb64(parts[1]);
+    iv = body.slice(16,28); ct = body.slice(28);
+    key = await passKey(pass, body.slice(0,16), ['decrypt']);
+  }
+  const plain = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, ct);
+  return JSON.parse(dec.decode(plain));
+}
+
+// Criar
+$('make').onclick = async () => {
+  $('cerr').textContent = '';
+  const text = $('text').value.trim();
+  if(!text){ $('cerr').textContent = 'Escreva uma mensagem antes de criar o link.'; return; }
+  try{
+    const link = await createLink(text, $('pass').value, Number($('exp').value));
+    $('out').textContent = link;
+    $('result').hidden = false;
+    if(link.length > 2000) $('cerr').textContent = 'O link ficou longo e alguns apps de SMS podem cortá-lo. Tente uma mensagem mais curta.';
+  }catch(e){ $('cerr').textContent = 'Não foi possível criar o link neste navegador. Abra a página por https.'; }
+};
+$('copy').onclick = async () => {
+  try{ await navigator.clipboard.writeText($('out').textContent); $('copy').textContent = 'Link copiado'; }
+  catch(e){ $('copy').textContent = 'Selecione e copie o link acima'; }
+};
+$('again').onclick = () => { $('text').value=''; $('pass').value=''; $('result').hidden = true; $('cerr').textContent=''; };
+
+// Ler
+function route(){
+  const h = location.hash;
+  const isNote = h.startsWith('#k.') || h.startsWith('#p.');
+  $('create').hidden = isNote;
+  $('read').hidden = !isNote;
+  $('askpass').hidden = !h.startsWith('#p.');
+}
+$('open').onclick = async () => {
+  $('rerr').textContent = '';
+  const h = location.hash;
+  if(h.startsWith('#p.') && !$('rpass').value){ $('rerr').textContent = 'Digite a senha.'; return; }
+  try{
+    const note = await readNote(h, $('rpass').value);
+    if(note.e && Date.now() > note.e){ $('rerr').textContent = 'Esta nota expirou.'; return; }
+    $('msg').textContent = note.m;
+    $('msg').hidden = false;
+    $('askpass').hidden = true;
+    $('open').hidden = true;
+    $('rlead').textContent = 'Mensagem:';
+  }catch(e){
+    $('rerr').textContent = h.startsWith('#p.') ? 'Senha incorreta ou link incompleto.' : 'O link está incompleto ou foi alterado. Peça para a pessoa enviar de novo.';
+  }
+};
+$('new').onclick = () => { history.pushState('', '', location.pathname); route(); };
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>
