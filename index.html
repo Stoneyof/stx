@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nota secreta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>try{var d=document.documentElement;d.dataset.theme=localStorage.getItem('theme')||'blue';d.dataset.mode=localStorage.getItem('mode')||'auto'}catch(e){}</script>
 <style>
 :root{--bg:#120c1f;--panel:#1c1330;--line:#3a2a5e;--text:#efe9fb;--muted:#a898c9;--accent:#a06bff;--accent-ink:#12081f;--err:#ff8aa0;--ok:#7be0a8}
 @media (prefers-color-scheme: light){:root{--bg:#f6f2fd;--panel:#fff;--line:#d9cdf2;--text:#20123a;--muted:#6a5a8c;--accent:#6c2bd9;--accent-ink:#fff;--err:#c0213f;--ok:#1b7f4b}}
@@ -53,6 +54,35 @@ button:disabled{opacity:.6;cursor:wait}
 input[type=file]{width:100%;font:inherit;color:var(--muted)}
 .person{display:flex;align-items:center;gap:10px;min-width:0}
 [hidden]{display:none!important}
+:root{--bg:#f4f6fb;--panel:#fff;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--accent:var(--a);--accent-ink:#fff;--err:#dc2626;--ok:#059669;--a:#2563eb;--a-d:#60a5fa;--shadow:0 1px 2px rgba(15,23,42,.06),0 4px 16px rgba(15,23,42,.05)}
+:root[data-mode=dark]{--bg:#0b1220;--panel:#111a2e;--line:#243049;--text:#e8edf7;--muted:#93a1ba;--accent:var(--a-d);--accent-ink:#0b1220;--err:#f87171;--ok:#34d399;--shadow:none}
+@media (prefers-color-scheme:dark){:root[data-mode=auto]{--bg:#0b1220;--panel:#111a2e;--line:#243049;--text:#e8edf7;--muted:#93a1ba;--accent:var(--a-d);--accent-ink:#0b1220;--err:#f87171;--ok:#34d399;--shadow:none}}
+:root[data-theme=green]{--a:#059669;--a-d:#34d399}
+:root[data-theme=purple]{--a:#7c3aed;--a-d:#a78bfa}
+:root[data-theme=graphite]{--a:#334155;--a-d:#94a3b8}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px}
+main{max-width:640px}
+h1{font-size:24px;font-weight:700}
+h2{font-size:16px}
+.card{box-shadow:var(--shadow)}
+button{font-weight:600}
+button:not(.ghost):not(.danger):not(.link-btn):hover{filter:brightness(1.1)}
+button.ghost:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+textarea,input[type=text],input[type=email],input[type=password],select{background:var(--panel)}
+select option{color:var(--text);background:var(--panel)}
+.top{margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px}
+.logo{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-size:15px}
+.nav{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:20px;scrollbar-width:none}
+.nav button{background:none;color:var(--muted);border:0;border-bottom:2px solid transparent;border-radius:0;padding:10px 12px;white-space:nowrap;display:flex;align-items:center;gap:6px;flex:none}
+.nav button.on{color:var(--accent);border-bottom-color:var(--accent)}
+.nav #who{max-width:130px;overflow:hidden;text-overflow:ellipsis}
+.badge{background:var(--accent);color:var(--accent-ink);border-radius:999px;font-size:11px;padding:1px 7px;font-weight:700}
+.avatar.sm{width:24px;height:24px;font-size:12px}
+.swatches{display:flex;gap:12px;margin-top:4px}
+.swatches button{width:32px;height:32px;border-radius:50%;padding:0;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
+.swatches button.on{box-shadow:0 0 0 2px var(--text)}
+.panel>h1{margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -60,7 +90,8 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
 
 <!-- LOGIN / CADASTRO -->
 <section id="auth" hidden>
-  <h1>Nota secreta</h1>
+  <div class="top"><div class="brand"><span class="logo">🔒</span> Nota Secreta</div></div>
+  <h1>Mensagens privadas</h1>
   <p class="lead">Entre na sua conta para criar notas e ver seu histórico.</p>
   <div class="card">
     <div class="tabs">
@@ -82,8 +113,16 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
 
 <!-- APP (logado) -->
 <section id="app" hidden>
-  <div class="top"><div class="who"><div class="avatar" id="av"></div><span id="who"></span></div><div class="row" style="margin:0"><button class="ghost" id="profBtn" type="button">Perfil</button><button class="ghost" id="logout" type="button">Sair</button></div></div>
-  <div class="card" id="prof" hidden style="margin-bottom:24px">
+  <div class="top"><div class="brand"><span class="logo">🔒</span> Nota Secreta</div><button class="ghost" id="logout" type="button">Sair</button></div>
+  <nav class="nav" id="tabs" role="tablist">
+    <button type="button" role="tab" data-t="nova" class="on">Nova nota</button>
+    <button type="button" role="tab" data-t="recebidas">Recebidas <span class="badge" id="b-in" hidden></span></button>
+    <button type="button" role="tab" data-t="amigos">Amigos <span class="badge" id="b-fr" hidden></span></button>
+    <button type="button" role="tab" data-t="historico">Histórico</button>
+    <button type="button" role="tab" data-t="perfil"><span class="avatar sm" id="av"></span><span id="who"></span></button>
+  </nav>
+  <div class="panel" id="tab-perfil" hidden><h1>Seu perfil</h1>
+  <div class="card" id="prof">
     <label for="pname">Nome de exibição</label>
     <input id="pname" type="text" maxlength="40" autocomplete="off">
     <p class="hint">Seu ID para amigos: <strong id="pcode"></strong> <button class="link-btn" id="pcopy" type="button">copiar</button></p>
@@ -101,7 +140,20 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
     <div class="row"><button class="danger" id="delacc" type="button">Excluir minha conta</button></div>
     <div class="err" id="derr" role="alert"></div>
   </div>
-  <h1>Escreva uma nota secreta</h1>
+  <h2>Aparência</h2>
+  <div class="card">
+    <label>Cor do site</label>
+    <div class="swatches" id="sw">
+      <button type="button" data-th="blue" aria-label="Azul" style="background:#2563eb"></button>
+      <button type="button" data-th="green" aria-label="Verde" style="background:#059669"></button>
+      <button type="button" data-th="purple" aria-label="Roxo" style="background:#7c3aed"></button>
+      <button type="button" data-th="graphite" aria-label="Grafite" style="background:#334155"></button>
+    </div>
+    <label for="modeSel">Modo</label>
+    <select id="modeSel"><option value="auto">Automático (igual ao aparelho)</option><option value="light">Claro</option><option value="dark">Escuro</option></select>
+  </div>
+  </div>
+  <div class="panel" id="tab-nova"><h1>Nova nota</h1>
   <p class="lead">A mensagem é criptografada no seu navegador antes de ser guardada. Nem o site nem o banco de dados conseguem lê-la.</p>
   <div class="card">
     <label for="text">Mensagem</label>
@@ -110,7 +162,7 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
     <input id="img" type="file" accept="image/*">
     <img id="prev" class="pic" alt="Prévia da foto" hidden>
     <label for="label">Nome para o seu histórico (opcional)</label>
-    <input id="label" type="text" maxlength="60" autocomplete="off" placeholder="Ex: Aviso para a Evelyn">
+    <input id="label" type="text" maxlength="60" autocomplete="off" placeholder="Ex: Aviso para a Maria">
     <p class="hint">Esse nome fica salvo sem criptografia na sua conta. Não escreva nada secreto nele.</p>
     <label for="pass">Senha da nota (opcional)</label>
     <input id="pass" type="text" autocomplete="off" placeholder="Combine com a pessoa por outro meio">
@@ -140,10 +192,12 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
     <p class="hint">Você também pode mandar o link por SMS. A nota aparece no seu histórico abaixo.</p>
   </div>
 
-  <h2>Notas recebidas</h2>
+  </div>
+  <div class="panel" id="tab-recebidas" hidden><h1>Notas recebidas</h1>
   <div class="card" id="inbox"></div>
 
-  <h2>Amigos</h2>
+  </div>
+  <div class="panel" id="tab-amigos" hidden><h1>Amigos</h1>
   <div class="card">
     <label for="q">Buscar pessoas por nome ou ID</label>
     <input id="q" type="text" autocomplete="off" placeholder="Nome ou ID de 8 caracteres">
@@ -153,12 +207,15 @@ input[type=file]{width:100%;font:inherit;color:var(--muted)}
     <div id="friends"></div>
   </div>
 
-  <h2>Seu histórico</h2>
+  </div>
+  <div class="panel" id="tab-historico" hidden><h1>Histórico</h1>
   <div class="card" id="hist"></div>
+  </div>
 </section>
 
 <!-- LEITURA (sem login) -->
 <section id="read" hidden>
+  <div class="top"><div class="brand"><span class="logo">🔒</span> Nota Secreta</div></div>
   <h1>Você recebeu uma nota</h1>
   <p class="lead" id="rlead">Toque em abrir para ler a mensagem.</p>
   <div class="card">
@@ -184,10 +241,10 @@ import { getFirestore, doc, setDoc, getDoc, deleteDoc, runTransaction, collectio
 
 /* ===== COLE AQUI A CONFIGURAÇÃO DO SEU PROJETO FIREBASE ===== */
 const firebaseConfig = {
-  apiKey: "AIzaSyCzQq91JRxU6EF01_9Kcg4smhuLC0ABHag",
-  authDomain: "nota-secreta-5ee99.firebaseapp.com",
-  projectId: "nota-secreta-5ee99",
-  appId: "1:810719775196:web:25ca91c25c9867b890e719"
+  apiKey: "COLE_AQUI",
+  authDomain: "COLE_AQUI",
+  projectId: "COLE_AQUI",
+  appId: "COLE_AQUI"
 };
 /* ============================================================ */
 
@@ -463,7 +520,21 @@ async function putProfile(next){
   }
   catch(e){ $('perr').textContent = 'Não foi possível salvar o perfil.'; }
 }
-$('profBtn').onclick = () => { $('prof').hidden = !$('prof').hidden; };
+function showTab(t){
+  document.querySelectorAll('#tabs button').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  document.querySelectorAll('.panel').forEach(x => x.hidden = x.id !== 'tab-' + t);
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+showTab('nova');
+function applyLook(){
+  const d = document.documentElement;
+  d.dataset.theme = d.dataset.theme || 'blue'; d.dataset.mode = d.dataset.mode || 'auto';
+  document.querySelectorAll('#sw button').forEach(b => b.classList.toggle('on', b.dataset.th === d.dataset.theme));
+  $('modeSel').value = d.dataset.mode;
+}
+document.querySelectorAll('#sw button').forEach(b => b.onclick = () => { document.documentElement.dataset.theme = b.dataset.th; try{ localStorage.setItem('theme', b.dataset.th); }catch(e){} applyLook(); });
+$('modeSel').onchange = () => { document.documentElement.dataset.mode = $('modeSel').value; try{ localStorage.setItem('mode', $('modeSel').value); }catch(e){} applyLook(); };
+applyLook();
 $('pfile').onchange = async () => {
   $('perr').textContent = ''; pendingPhoto = null;
   const f = $('pfile').files[0]; if(!f) return;
@@ -493,7 +564,7 @@ $('delacc').onclick = async () => {
     try{ const ib = await getDocs(collection(db,'users',uid,'inbox')); for(const d of ib.docs) await deleteDoc(d.ref); }catch(e){}
     await deleteUser(u);
     try{ localStorage.removeItem('links:' + uid); }catch(e){}
-    $('delpass').value = ''; $('delconf').value = ''; $('prof').hidden = true;
+    $('delpass').value = ''; $('delconf').value = ''; showTab('nova');
     $('aok').textContent = 'Sua conta foi excluída.';
   }catch(e){ $('derr').textContent = 'Não foi possível concluir a exclusão. Tente de novo.'; }
   $('delacc').disabled = false;
@@ -553,6 +624,8 @@ async function renderFriends(){
   }
   if(!rows.length){ const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Você ainda não tem amigos. Busque alguém pelo nome ou ID.'; frag.append(p); }
   $('friends').replaceChildren(frag);
+  const pend = rows.filter(r => r.f.status === 'pending' && r.f.to === user.uid).length;
+  $('b-fr').textContent = pend; $('b-fr').hidden = !pend;
 }
 $('qgo').onclick = async () => {
   $('qerr').textContent = ''; $('qres').textContent = '';
@@ -598,6 +671,7 @@ async function renderInbox(){
     });
   }
   $('inbox').replaceChildren(frag);
+  $('b-in').textContent = ds.size; $('b-in').hidden = !ds.size;
 }
 $('pcopy').onclick = async () => { try{ await navigator.clipboard.writeText(prof.code || ''); $('pcopy').textContent = 'copiado'; }catch(e){} };
 
